@@ -30,6 +30,11 @@
       "id": "engineering-diagnostics",
       "when": "用户要求追溯架构或 Git 历史、评估项目交接与认知成本、分析 PR 流转效率，或复盘缺陷、返工、回滚、重复修改时启用。按实际问题选择对应章节。",
       "entry": "plugins/engineering-diagnostics.md"
+    },
+    {
+      "id": "role-collaboration",
+      "when": "需要需求或设计交付、开发、测试验收、代码审查、Git 交付或协调项目已有角色时启用。主 Agent 根据用户目标和项目分工决定实际执行者，简单任务走项目快速路径。",
+      "entry": "plugins/role-collaboration.md"
     }
   ]
 }

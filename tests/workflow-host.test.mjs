@@ -32,6 +32,7 @@ else console.log(JSON.stringify({is_error: false, result: event}));
       assert.equal(JSON.parse(result.stdout).type, 'ask');
       const { args, prompt, worker } = JSON.parse(readFileSync(join(dir, 'call.json'), 'utf8'));
       assert.equal(worker, '1');
+      assert.match(prompt, /当前动作中的角色分工/);
       assert.ok(prompt.includes('"actionId":"one"'));
       assert.ok(!args.some(arg => arg.includes('bypass')));
       if (host === 'codex') {

@@ -47,7 +47,7 @@ node install.mjs --host opencode
 - 旧命令 `node install-codex.mjs` 继续指向 Codex 适配器。升级后的共用文件安装到 `~/.agent-harness/`。
 - 全局规则由其他工具生成时，用 `--bundle-only` 更新共用包及 Skill、审查角色，再把入口登记在规则生成源。使用 `ai-rules` 维护全局入口时，用新版 [codex-global.md](codex-global.md) 更新生成片段后同步。旧的 `~/.codex/agent-harness` 保留为迁移前版本，升级后各入口使用共用目录。
 - Claude Code 的全局指令是符号链接或由其他工具维护时，`--bundle-only` 部署全局 Skill 和子角色。其他宿主若需从外部规则生成源启用，登记「处理仓库任务时，先读取研发 Agent 共用包的 `core.md`」。
-- 安装器保留其他用户指令。已有未托管的同名 Skill 或角色时停止安装并标出路径。回退需用前一发布版本，并恢复与版本匹配的宿主入口和项目适配器。
+- 安装器保留其他用户指令。安装器将要写入的宿主入口或角色若已由其他方式维护，会保留原文件并指出冲突。设计 Skill 随共享包提供，已有的个人同名设计 Skill 和软链接可继续使用。回退需用前一发布版本，并恢复与版本匹配的宿主入口和项目适配器。
 - 安装中断时，检查包目录父级 `.engineering-agent-install.lock` 的 PID。进程已退出且共享包缺失时，可从该次 `.engineering-agent-bundle-*/previous` 恢复旧包，再清理过期锁并重新安装相应宿主。
 
 ## 从需求到验收
@@ -77,12 +77,15 @@ node install.mjs --host opencode
 
 | 共用能力      | 入口                                                |
 | ------------- | --------------------------------------------------- |
+| 角色协作      | [按需求派发产品、设计、开发、测试和独立审查](plugins/role-collaboration.md) |
 | 飞书缺陷      | [取证、修复与同步](plugins/feishu-defects.md)       |
 | 通用验收 | [需求、用例、证据与程序化判定](acceptance.md) |
 | Git 交付      | [auto-commit](plugins/auto-commit.md)               |
 | 独立代码审查  | [code-review](plugins/code-review.md)               |
 | Web 前端      | [目录和设计规范](plugins/frontend-standards.md)     |
 | 工程诊断      | [架构历史、交接成本、PR 耗时与缺陷复盘](plugins/engineering-diagnostics.md) |
+
+无角色配置时，主 Agent 按交付目标分工。简单文案可由主 Agent 实施，出稿时派 `ui-designer` 使用[随安装提供的设计 Skill](skills/ui-design-explorer-skill/SKILL.md)，也可沿用项目已选用的设计 Skill，已有 Figma 稿则直接交开发。审查后提交流程复用独立 reviewer 和通用 `auto-commit`。已有项目角色按原职责派发；同一项测试或验收由现有负责人完成即可。协作插件也支持上述 v1 项目覆盖与关闭方式。
 
 实现交付的最终判定由核心调用共享校验器。项目可用适配器提供自己的场景、证据和运行记录；其他项目默认只加载通用规则。
 
