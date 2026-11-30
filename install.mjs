@@ -21,6 +21,27 @@ const source = fileURLToPath(new URL(".", import.meta.url));
 const bundleMarker = ".business-agent-managed";
 const sectionStart = "<!-- business-agent:start -->";
 const sectionEnd = "<!-- business-agent:end -->";
+// 明确发布设计工作流及其引用的资源，用户积累的案例另存于包外。
+const designSkillFiles = [
+  "SKILL.md",
+  "agents/openai.yaml",
+  "references/ai-design-methods.md",
+  "references/feishu-design-knowledge.md",
+  "references/learning.md",
+  "scripts/record-case.py",
+  "knowledge/cases/design-system.service.gov.uk-61a11c279dd1e3ee.md",
+  "knowledge/cases/design-system.service.gov.uk-e0264a95ec879910.md",
+  "knowledge/cases/design-system.service.gov.uk-e80b70178596efb7.md",
+  "knowledge/cases/designsystem.digital.gov-2e2fc29fe405ba09.md",
+  "knowledge/cases/designsystem.digital.gov-c47731c3dd28b55d.md",
+  "knowledge/cases/designsystem.digital.gov-e3732a8ec725b650.md",
+  "knowledge/cases/motion.dev-b714bfc0d7e6e070.md",
+  "knowledge/cases/www.carbondesignsystem.com-538bb4261ee80904.md",
+  "knowledge/cases/www.carbondesignsystem.com-5ef15577d5c69ad0.md",
+  "knowledge/cases/www.carbondesignsystem.com-adef81a909b4572e.md",
+  "knowledge/cases/www.tradingview.com-61131323a2292e21.md",
+  "knowledge/cases/www.tradingview.com-c7ea92dae6d48a68.md",
+];
 const bundleFiles = [
   "README.md",
   "INSTALL.md",
@@ -40,12 +61,14 @@ const bundleFiles = [
   "compose.mjs",
   "codex-global.md",
   "plugins/auto-commit.md",
+  "plugins/role-collaboration.md",
   "plugins/code-review.md",
   "plugins/frontend-standards.md",
   "plugins/engineering-diagnostics.md",
   "plugins/frontend/structure.md",
   "plugins/frontend/design.md",
   "plugins/feishu-defects.md",
+  ...designSkillFiles.map((file) => "skills/ui-design-explorer-skill/" + file),
 ];
 
 function inspect(path) {
@@ -340,6 +363,7 @@ export function runInstaller(argv) {
               kind: item.kind,
             })),
             nativeReviewer: plan.hasNativeReviewer,
+            nativeDesigner: plan.hasNativeDesigner,
           },
           null,
           2

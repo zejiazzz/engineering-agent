@@ -1,0 +1,4 @@
+interface:
+  display_name: "UI 设计探索 Agent"
+  short_description: "先探索案例并记录发现，再设计或优化项目 UI"
+  default_prompt: "用 $ui-design-explorer-skill 检查当前项目和相关设计案例，把可复用的发现记入知识库，再落地所需的 UI 设计或优化。"

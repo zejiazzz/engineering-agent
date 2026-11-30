@@ -4,28 +4,27 @@ import { join, resolve } from "node:path";
 
 const skillPath = "skills/engineering-agent/SKILL.md";
 const skillMarker = "<!-- business-agent-managed: engineering-agent -->";
-const reviewDescription =
-  "独立只读审查变更，核对项目契约、回归风险和验证证据。";
+const designSkill = "ui-design-explorer-skill";
 
 const adapters = {
   codex: {
     title: "Codex",
     root: () => process.env.CODEX_HOME || join(homedir(), ".codex"),
     instructions: "AGENTS.md",
-    reviewer: "agents/code-reviewer.toml",
+    roleExtension: "toml",
   },
   "claude-code": {
     title: "Claude Code",
     root: () => process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"),
     instructions: "CLAUDE.md",
     fallbackSkill: skillPath,
-    reviewer: "agents/code-reviewer.md",
+    roleExtension: "md",
   },
   cursor: {
     title: "Cursor",
     root: () => join(homedir(), ".cursor"),
     skill: skillPath,
-    reviewer: "agents/code-reviewer.md",
+    roleExtension: "md",
   },
   workbuddy: {
     title: "WorkBuddy",
@@ -46,7 +45,7 @@ const adapters = {
         "opencode"
       ),
     instructions: "AGENTS.md",
-    reviewer: "agents/code-reviewer.md",
+    roleExtension: "md",
   },
 };
 
@@ -55,40 +54,77 @@ export const hostIds = Object.keys(adapters);
 function reviewerPrompt(packageDir) {
   return [
     "你是独立的只读代码审查角色。只执行只读检查，禁止修改文件、暂存、提交、安装依赖或触发外部业务操作。",
-    "读取共用审查流程 " +
-      JSON.stringify(join(packageDir, "plugins/code-review.md")) +
-      "，按其中的审查顺序和结论工作。",
-    "遵守目标项目的指令和 .agent-harness.json。前端改动按需装配前端规范及项目覆盖。审查证据和权限以当前宿主实际能力为准。",
+    "遵守目标项目指令和 .agent-harness.json，按主 Agent 实际装配的 code-review 入口及项目适配器审查。入口未随任务传入时，从目标项目根目录用 Node 调用 " +
+      JSON.stringify(join(packageDir, "compose.mjs")) +
+      "，以 code-review 为参数核对有效入口。仅在项目沿用默认入口时读取共用审查流程，插件已关闭或装配失败时如实回报。",
+    "前端改动按需读取实际装配的前端规范及项目覆盖。审查证据和权限以当前宿主实际能力为准。",
   ].join("\n");
 }
 
-function nativeReviewer(host, packageDir) {
-  const prompt = reviewerPrompt(packageDir);
-  const marker = "business-agent-managed: code-reviewer";
+function designSkillInstructions(packageDir) {
+  const bundledEntry = join(packageDir, "skills", designSkill, "SKILL.md");
+  return [
+    "遵守项目设计规则。项目或宿主明确禁用该技能，或所选入口访问被拒时，停止依赖该技能的工作并回报限制，禁止改用其他副本。",
+    "优先读取项目指定的技能入口。项目未指定入口时，若本次明确选用已启用的宿主同名技能 " + designSkill + "，读取其实际入口。",
+    "两者均未选用（包括宿主未预装）时，用文件读取工具（如 Read）直接读取共享包内置入口 " +
+      JSON.stringify(bundledEntry) + "，按该文件所在目录解析相对资源。所需文件缺失或不可读时回报受影响的工作。",
+  ].join("");
+}
+
+function designerPrompt(packageDir) {
+  return [
+    "你是 UI 设计子 Agent。按主 Agent 交付的用户路径、页面现状、项目角色约束和实际装配的入口及适配器工作。",
+    designSkillInstructions(packageDir),
+    "按本次设计范围覆盖页面布局、组件与交互状态。需要出稿时，使用宿主可用的设计工具或在主 Agent 指定的工作区范围内制作可预览设计文件或独立原型，也可返回可预览附件。提供文件、附件或实有链接，注明已核对的画面与待确认项。",
+    "写入 Figma 等远端设计工具须具备实际写入能力和本次目标的明确授权。若只有只读材料且无法生成可预览产物，交回设计说明与限制，标记待出稿。",
+    "禁止编写或修改业务代码、暂存或提交、启动其他角色。角色协作与后续实现由主 Agent 安排。",
+  ].join("\n");
+}
+
+const nativeRoles = [
+  {
+    name: "code-reviewer",
+    description: "独立只读审查变更，核对项目契约、回归风险和验证证据。",
+    prompt: reviewerPrompt,
+  },
+  {
+    name: "ui-designer",
+    description: "根据用户路径与项目约束设计 UI，交付可预览设计稿、交互状态和开发交接说明。",
+    prompt: designerPrompt,
+  },
+];
+
+function nativeRole(host, role, packageDir) {
+  const prompt = role.prompt(packageDir);
+  const marker = "business-agent-managed: " + role.name;
+  const designer = role.name === "ui-designer";
   if (host === "codex") {
-    return (
-      "# " +
-      marker +
-      '\nname = "code-reviewer"\ndescription = ' +
-      JSON.stringify(reviewDescription) +
-      "\ndeveloper_instructions = " +
-      JSON.stringify(prompt) +
-      "\n"
-    );
+    const fields = [
+      "# " + marker,
+      "name = " + JSON.stringify(role.name),
+      "description = " + JSON.stringify(role.description),
+      "developer_instructions = " + JSON.stringify(prompt),
+    ];
+    if (designer) fields.push("features.request_permissions_tool = false");
+    return fields.join("\n") + "\n";
   }
-  const fields = ["description: " + JSON.stringify(reviewDescription)];
-  if (host !== "opencode") fields.unshift("name: code-reviewer");
-  if (host === "claude-code")
-    fields.push("tools: Read, Glob, Grep, Bash", "model: inherit");
-  if (host === "cursor") fields.push("model: inherit", "readonly: true");
+  const fields = ["description: " + JSON.stringify(role.description)];
+  if (host !== "opencode") fields.unshift("name: " + role.name);
+  if (host === "claude-code") {
+    const tools = designer
+      ? "Read, Glob, Grep, Write, Edit, WebFetch, WebSearch"
+      : "Read, Glob, Grep, Bash";
+    fields.push("tools: " + tools, "model: inherit");
+  }
+  if (host === "cursor") {
+    fields.push("model: inherit");
+    if (!designer) fields.push("readonly: true");
+  }
   if (host === "opencode") {
-    fields.push(
-      "mode: subagent",
-      "permissions:",
-      "  - action: edit",
-      '    resource: "*"',
-      "    effect: deny"
-    );
+    fields.push("mode: subagent", "permissions:");
+    for (const action of designer ? ["shell", "subagent"] : ["edit"]) {
+      fields.push("  - action: " + action, '    resource: "*"', "    effect: deny");
+    }
   }
   return (
     "---\n" +
@@ -102,18 +138,21 @@ function nativeReviewer(host, packageDir) {
 }
 
 function instructions(adapter, packageDir) {
-  const review = adapter.reviewer
-    ? "宿主已登记 code-reviewer 角色。需要独立审查时按实际授权调用。"
-    : "需要独立审查时调用当前宿主实际提供的独立子任务，并传入共用审查流程。缺少独立能力时按项目门禁报告待验。";
+  const roles = adapter.roleExtension
+    ? "主 Agent 可按实际授权调用宿主登记的 ui-designer 或 code-reviewer。"
+    : "主 Agent 将该职责与实际装配的入口交给宿主可用的独立子任务。设计子任务返回可预览产物，无法出稿时回报具体限制。设计子任务不改业务代码、不提交、不启动其他角色，写入远端设计工具需有明确授权。";
   return (
     [
       "## 研发 Agent",
       "",
-      "处理当前仓库的需求分析、实现、验证、代码审查或 Git 交付时，先读取 " +
+      "处理当前仓库的需求分析、UI 设计与出稿、实现、验证、代码审查或 Git 交付时，先读取 " +
         JSON.stringify(join(packageDir, "core.md")) +
         "。用户明确说「用研发 Agent」时进入同一流程。纯问答沿用当前会话。",
-      "在目标仓库读取可选的 .agent-harness.json，并按任务装配共用能力和项目适配器。" +
-        review,
+      "在目标仓库读取可选的 .agent-harness.json，并按任务装配共用能力和项目适配器。按项目规则与实际启用的流程分派，项目指定的角色优先。产品、开发和测试职责可按需由宿主的普通独立子任务承接。",
+      "已启用且命中的规则需要独立设计或审查，且项目未指定该职责的角色时，" + roles,
+      "主 Agent 向每个 UI 设计执行者（包括项目指定的角色）传入以下内置技能绝对路径与选用规则，并附上实际选用的入口、项目规则和设计产物的授权范围。",
+      designSkillInstructions(packageDir),
+      "缺少独立执行能力时如实报告受影响的职责，按项目门禁记录待验。",
       "按 acceptance 入口设计和执行用例、真实验收、续验及验收排障。",
       "实际命令、模型、连接器及审批由当前宿主提供，并按项目约定和用户授权使用。",
     ].join("\n") + "\n"
@@ -154,7 +193,7 @@ export function hostPlan(id, packageDir, options) {
     const header = [
       "---",
       "name: engineering-agent",
-      "description: 使用组织的研发 Agent 流程处理需求分析、代码实现、用例与真实验收、续验、验收排障、审查、飞书缺陷和 Git 交付。用户说「用研发 Agent」时调用。",
+      "description: 使用组织的研发 Agent 流程处理需求分析、UI 设计与出稿、代码实现、用例与真实验收、续验、验收排障、审查、飞书缺陷和 Git 交付。用户说「用研发 Agent」时调用。",
       "---",
       "",
       skillMarker,
@@ -167,19 +206,22 @@ export function hostPlan(id, packageDir, options) {
       content: header + "\n" + body,
     });
   }
-  if (adapter.reviewer) {
-    outputs.push({
-      path: join(root, adapter.reviewer),
-      kind: "managed",
-      marker: "business-agent-managed: code-reviewer",
-      content: nativeReviewer(id, packageDir),
-    });
+  if (adapter.roleExtension) {
+    for (const role of nativeRoles) {
+      outputs.push({
+        path: join(root, "agents", role.name + "." + adapter.roleExtension),
+        kind: "managed",
+        marker: "business-agent-managed: " + role.name,
+        content: nativeRole(id, role, packageDir),
+      });
+    }
   }
   return {
     id,
     title: adapter.title,
     root,
     outputs,
-    hasNativeReviewer: Boolean(adapter.reviewer),
+    hasNativeReviewer: Boolean(adapter.roleExtension),
+    hasNativeDesigner: Boolean(adapter.roleExtension),
   };
 }
