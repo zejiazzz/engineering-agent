@@ -20,13 +20,16 @@ const installerUrl = new URL("../install.mjs", import.meta.url);
 const installer = fileURLToPath(installerUrl);
 const skill = "skills/engineering-agent/SKILL.md";
 const collaborationEntry = "plugins/role-collaboration.md";
+const deliveryRoles = ["product-manager", "developer", "tester"];
+const nativeRoles = ["code-reviewer", "ui-designer", ...deliveryRoles];
+const roleFiles = (extension) => nativeRoles.map((role) => "agents/" + role + "." + extension);
 const hostFiles = {
-  codex: ["AGENTS.md", "agents/code-reviewer.toml", "agents/ui-designer.toml"],
-  "claude-code": ["CLAUDE.md", "agents/code-reviewer.md", "agents/ui-designer.md"],
-  cursor: [skill, "agents/code-reviewer.md", "agents/ui-designer.md"],
+  codex: ["AGENTS.md", ...roleFiles("toml")],
+  "claude-code": ["CLAUDE.md", ...roleFiles("md")],
+  cursor: [skill, ...roleFiles("md")],
   workbuddy: [skill],
   "deepseek-harness": ["AGENTS.md", skill],
-  opencode: ["AGENTS.md", "agents/code-reviewer.md", "agents/ui-designer.md"],
+  opencode: ["AGENTS.md", ...roleFiles("md")],
 };
 
 function setup(t) {
@@ -96,6 +99,14 @@ test("every host installs and upgrades the same shared acceptance entry and runt
 
     passed(fixture.install(host));
     const written = outputs.map(read);
+    const collaboration = join(bundle, collaborationEntry);
+    const links = [...read(collaboration).matchAll(/\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)/g)];
+    for (const role of deliveryRoles) {
+      const file = "roles/" + role + ".md";
+      const rolePath = join(bundle, file);
+      assert.ok(links.some(([, target]) => join(dirname(collaboration), target) === rolePath), file);
+      assert.equal(read(rolePath), read(new URL("../" + file, import.meta.url)), file);
+    }
     for (const config of written) assert.ok(config.includes(bundle));
     assert.ok(written[0].includes("acceptance"));
     const plugins = join(bundle, "plugins");
@@ -141,6 +152,22 @@ test("installed core and independent review link to the same shipped acceptance 
   }
 });
 
+test("shared role files describe their deliverables and hand decisions and Git delivery back to the main agent", (t) => {
+  const { bundle, install } = setup(t);
+  passed(install("workbuddy", "--bundle-only"));
+  assert.match(read(join(bundle, collaborationEntry)), /主 Agent 是当前会话的负责人/);
+  const expectations = {
+    "product-manager": [/需求规格/, /验收标准/, /需要用户决定.*主 Agent/],
+    developer: [/拆分技术任务/, /指定范围实现/, /验证命令/],
+    tester: [/可复跑的用例/, /被测版本/, /证据/, /复验失败用例/],
+  };
+  for (const [role, expected] of Object.entries(expectations)) {
+    const definition = read(join(bundle, "roles", role + ".md"));
+    for (const output of expected) assert.match(definition, output, role);
+    assert.match(definition, /暂存[^。\n]*提交[^。\n]*推送[^。\n]*主 Agent[^。\n]*授权/, role);
+  }
+});
+
 test("a business project can run the installed verification gate without dependencies", (t) => {
   const { bundle, project, install, run } = setup(t);
   passed(install("codex"));
@@ -172,8 +199,7 @@ test("Codex generated instructions and Claude Code symlinks can use bundle-only"
   assert.equal(existsSync(bundle), false);
   passed(install("codex", "--bundle-only"));
   assert.equal(read(codex), generated);
-  assert.ok(existsSync(join(root, "codex", "agents/code-reviewer.toml")));
-  assert.ok(existsSync(join(root, "codex", "agents/ui-designer.toml")));
+  for (const file of roleFiles("toml")) assert.ok(existsSync(join(root, "codex", file)), file);
 
   const claude = join(root, "claude-code", "CLAUDE.md");
   const ruleSource = join(root, "rules.md");
@@ -188,8 +214,7 @@ test("Codex generated instructions and Claude Code symlinks can use bundle-only"
   assert.equal(realpathSync(claude), ruleSource);
   assert.equal(read(ruleSource), "# Existing Claude Code rules\n");
   assert.ok(existsSync(join(root, "claude-code", skill)));
-  assert.ok(existsSync(join(root, "claude-code", "agents/code-reviewer.md")));
-  assert.ok(existsSync(join(root, "claude-code", "agents/ui-designer.md")));
+  for (const file of roleFiles("md")) assert.ok(existsSync(join(root, "claude-code", file)), file);
 });
 
 test("a normal Claude Code upgrade refreshes a managed fallback skill and preserves a user-owned skill", (t) => {
@@ -209,7 +234,7 @@ test("a normal Claude Code upgrade refreshes a managed fallback skill and preser
 });
 
 test("install preserves a user-owned native role", (t) => {
-  for (const role of ["code-reviewer", "ui-designer"]) {
+  for (const role of nativeRoles) {
     const { root, bundle, install } = setup(t);
     const roleFile = join(root, "cursor", "agents", role + ".md");
     const userRole = "# User-owned " + role + "\n";
@@ -230,13 +255,14 @@ test("failed host write restores the previous shared bundle and instructions", (
   const core = join(bundle, "core.md");
   const priorCore = "# Previously installed core\n";
   put(core, priorCore);
+  // 上版共享包还没有命名交付角色。失败后需恢复上版的目录内容。
+  rmSync(join(bundle, "roles"), { recursive: true });
   const hostDir = join(root, "claude-code");
   const instructions = join(hostDir, "CLAUDE.md");
   const original = "# Existing rules\n";
   put(instructions, original);
-  const reviewer = join(hostDir, "agents/code-reviewer.md");
-  const designer = join(hostDir, "agents/ui-designer.md");
-  for (const failedRole of [reviewer, designer]) {
+  const roles = roleFiles("md").map((file) => join(hostDir, file));
+  for (const failedRole of roles) {
     const injectFailure = `
       import fs from "node:fs";
       import { syncBuiltinESMExports } from "node:module";
@@ -253,9 +279,9 @@ test("failed host write restores the previous shared bundle and instructions", (
     assert.equal(result.status, 1);
     assert.match(result.stderr, /injected host write failure/);
     assert.equal(read(core), priorCore);
+    assert.equal(existsSync(join(bundle, "roles")), false);
     assert.equal(read(instructions), original);
-    assert.equal(existsSync(reviewer), false);
-    assert.equal(existsSync(designer), false);
+    for (const file of roles) assert.equal(existsSync(file), false, file);
     assert.deepEqual(readdirSync(dirname(bundle)), [".agent-harness"]);
   }
 });

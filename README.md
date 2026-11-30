@@ -85,7 +85,7 @@ node install.mjs --host opencode
 | Web 前端      | [目录和设计规范](plugins/frontend-standards.md)     |
 | 工程诊断      | [架构历史、交接成本、PR 耗时与缺陷复盘](plugins/engineering-diagnostics.md) |
 
-无角色配置时，主 Agent 按交付目标分工。简单文案可由主 Agent 实施，出稿时派 `ui-designer` 使用[随安装提供的设计 Skill](skills/ui-design-explorer-skill/SKILL.md)，也可沿用项目已选用的设计 Skill，已有 Figma 稿则直接交开发。审查后提交流程复用独立 reviewer 和通用 `auto-commit`。已有项目角色按原职责派发；同一项测试或验收由现有负责人完成即可。协作插件也支持上述 v1 项目覆盖与关闭方式。
+角色共六个，当前会话担任主 Agent，按需派发产品 `product-manager`、UI 设计 `ui-designer`、开发 `developer`、测试 `tester` 和独立审查 `code-reviewer`。Codex、Claude Code、Cursor 和 OpenCode 安装五个命名子角色；WorkBuddy 和 DeepSeek Harness 在可用的独立子任务中使用同一职责定义。简单文案可由主 Agent 实施，出稿时派 `ui-designer` 使用[随安装提供的设计 Skill](skills/ui-design-explorer-skill/SKILL.md)，也可沿用项目已选用的设计 Skill，已有 Figma 稿则直接交开发。审查后提交流程复用独立 reviewer 和通用 `auto-commit`。已有项目角色按原职责派发；同一项测试或验收由现有负责人完成即可。协作插件也支持上述 v1 项目覆盖与关闭方式。
 
 实现交付的最终判定由核心调用共享校验器。项目可用适配器提供自己的场景、证据和运行记录；其他项目默认只加载通用规则。
 

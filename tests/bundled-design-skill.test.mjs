@@ -88,7 +88,11 @@ function checkHost({ home, bundle }, host, bundleOnly) {
   const expected = [];
   if (rules && !bundleOnly) expected.push(rules);
   if (skill || (host === "claude-code" && bundleOnly)) expected.push(engineering);
-  if (roles) expected.push("agents/code-reviewer." + roles, "agents/ui-designer." + roles);
+  if (roles) {
+    for (const name of ["code-reviewer", "ui-designer", "product-manager", "developer", "tester"]) {
+      expected.push("agents/" + name + "." + roles);
+    }
+  }
   const hostRoot = join(home, dir);
   assert.deepEqual(fileNames(hostRoot), expected.sort(), host);
   // 从安装出来的角色或独立子任务入口读取指令，覆盖 Codex TOML 的字符串转义。
