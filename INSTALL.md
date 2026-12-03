@@ -48,7 +48,7 @@ node install.mjs --host codex
 | DeepSeek Harness | `--host deepseek-harness` 安装用户级指令和 Skill。宿主使用自定义 profile 时，按其实际配置判断可用入口和子代理能力。 |
 | OpenCode V2 | `--host opencode` 安装用户级指令和审查角色。用户级入口另有生成源时，使用 `--bundle-only`，在生成源登记读取共享包 `core.md` 的入口。 |
 
-Codex、Claude Code、Cursor 和 OpenCode 同时登记 `ui-designer`。普通安装和 `--bundle-only` 均将完整的 `ui-design-explorer-skill` 安装到共享包的 `skills/ui-design-explorer-skill/`。设计角色和其他宿主的独立设计子任务都可以从该目录读取工作流、参考资料和种子案例，直接出稿。已有同名个人安装或符号链接继续由原方式管理。新增案例默认写入用户主目录下的 `.agent-harness-data/ui-design-explorer-skill/cases/`；可用 `--library` 指定其他位置。
+Codex、Claude Code、Cursor 和 OpenCode 会登记 `product-manager`、`ui-designer`、`developer`、`tester`、`code-reviewer` 五个专业角色。主 Agent 为当前会话，按实际任务派发并在获得授权后负责 Git 提交。WorkBuddy 和 DeepSeek Harness 将相同职责交给宿主可用的独立子任务。普通安装和 `--bundle-only` 均将完整的 `ui-design-explorer-skill` 安装到共享包的 `skills/ui-design-explorer-skill/`。设计角色和其他宿主的独立设计子任务都可以从该目录读取工作流、参考资料和种子案例，直接出稿。已有同名个人安装或符号链接继续由原方式管理。新增案例默认写入用户主目录下的 `.agent-harness-data/ui-design-explorer-skill/cases/`；可用 `--library` 指定其他位置。
 
 全局目录受工具沙箱保护时，按工具提示获取写入批准。遇到未托管的同名配置或符号链接时，保留已有配置，根据上表选择可用入口或报告冲突路径。安装任务的写入范围为研发 Agent 共享包和所选宿主的用户级入口。业务仓库、模型凭据和应用权限各自由对应项目或宿主管理。
 
@@ -75,6 +75,6 @@ Codex、Claude Code、Cursor 和 OpenCode 同时登记 `ui-designer`。普通安
 
 更新时按新的已发布版本取得源码，重跑所用宿主的同一安装命令。安装器整体替换托管共享包，移除已退出发布的文件，并更新当前宿主的托管入口。已用规则生成工具接入时，入口内容发生变化才同步生成源。回退时用前一发布版本重新安装，并确认宿主入口和项目适配器与该版本兼容。
 
-回退到引入 `role-collaboration` 之前的版本时，先备份有变化的项目清单和宿主入口。为每个已升级宿主恢复旧安装，并从项目清单恢复或移除本次新增的协作插件条目，尤其是仅含 `adapter` 或 `enabled: false` 的覆盖。旧安装器只管理旧版认识的文件，需另行核对 `agents/ui-designer.toml`（Codex）或 `agents/ui-designer.md`（Claude Code、Cursor、OpenCode）。只有路径与原安装预览一致、带 `business-agent-managed: ui-designer` 标记且内容确为本次安装产物时，才清理该新增角色；已有的项目或用户角色继续保留。最后运行旧版装配命令，并在新会话核对实际角色。
+回退到只登记 UI 设计与独审的版本时，核对新版新增的 `product-manager`、`developer`、`tester` 三个角色。回退到引入 `role-collaboration` 之前的版本时，还需核对 `ui-designer`。先备份有变化的项目清单和宿主入口。为每个已升级宿主恢复旧安装。目标版本仍支持 `role-collaboration` 时，保留有效的项目清单和覆盖；仅当目标版本尚无此插件时，才恢复相应旧清单，或移除旧版无法解析的协作插件条目（如仅含 `adapter` 或 `enabled: false` 的覆盖）。旧安装器只管理旧版认识的文件。按目标版本核对 `agents/<角色名>.toml`（Codex）或 `agents/<角色名>.md`（Claude Code、Cursor、OpenCode）。只有路径与原安装预览一致、带对应的 `business-agent-managed: <角色名>` 标记且内容确为本次安装产物时，才清理多出的注册；已有的项目或用户角色继续保留。最后运行旧版装配命令，并在新会话核对实际角色。
 
 更多共享能力、项目清单示例和宿主官方文档见 [README](README.md)。

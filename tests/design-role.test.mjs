@@ -24,6 +24,64 @@ function roleBody(role) {
   return role.content;
 }
 
+test("host role prompts and ordinary subtasks use the same product, development and testing entries", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "delivery-roles-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bundle = join(root, "共享角色 with spaces");
+  const names = ["product-manager", "developer", "tester"];
+  for (const host of hostIds) {
+    for (const bundleOnly of [false, true]) {
+      const { outputs } = hostPlan(host, bundle, { hostDir: join(root, host), bundleOnly });
+      const entries = outputs.filter(({ kind, marker }) => kind === "instructions" || marker === engineeringSkillMarker);
+      for (const entry of entries) {
+        assert.match(entry.content, /项目指定的角色优先/);
+        assert.match(entry.content, /主 Agent 按用户授权.*git-delivery/);
+        for (const name of names) assert.ok(entry.content.includes(join(bundle, "roles", name + ".md")), host + " " + name);
+      }
+      if (["workbuddy", "deepseek-harness"].includes(host)) {
+        assert.ok(entries.length > 0, host);
+        assert.equal(outputs.length, entries.length, host);
+        for (const entry of entries) {
+          assert.match(entry.content, /职责入口.*交给宿主可用的独立子任务/);
+          assert.match(entry.content, /code-reviewer.*独立只读审查/);
+          assert.ok(entry.content.includes(join(bundle, "compose.mjs")), host);
+        }
+        continue;
+      }
+      for (const name of names) {
+        const marker = "business-agent-managed: " + name;
+        const role = outputs.find((output) => output.marker === marker);
+        assert.ok(role, host + " " + name);
+        assert.equal(role.kind, "managed");
+        const prompt = roleBody(role);
+        for (const candidate of names) {
+          assert.equal(prompt.includes(join(bundle, "roles", candidate + ".md")), name === candidate, host + " " + name);
+        }
+        assert.match(prompt, /项目指定的职责定义优先/, name);
+        assert.match(prompt, /禁止暂存、提交、推送/, name);
+        if (host === "codex") {
+          assert.ok(role.content.includes('name = "' + name + '"'));
+        } else if (host === "claude-code") {
+          // 省略 tools 以继承项目已授权的 MCP 工具，只屏蔽角色不应使用的工具。
+          assert.doesNotMatch(role.content, /^tools:/m, name);
+          const denied = new Set(role.content.match(/^disallowedTools: (.+)$/m)[1].split(", "));
+          const expected = ["Agent", "Task"];
+          if (name === "product-manager") expected.push("Bash");
+          assert.deepEqual(denied, new Set(expected), name);
+        } else if (host === "cursor") {
+          assert.doesNotMatch(role.content, /^readonly: true$/m, name);
+        } else {
+          assert.equal(host, "opencode");
+          assert.match(role.content, /^mode: subagent$/m, name);
+          const denies = [...role.content.matchAll(/- action: (\w+)\n    resource: "\*"\n    effect: deny/g)];
+          const expected = name === "product-manager" ? ["shell", "subagent"] : ["subagent"];
+          assert.deepEqual(new Set(denies.map(([, action]) => action)), new Set(expected), name);
+        }
+      }
+    }
+  }
+});
+
 test("host plans expose project-first design and review roles with host-specific tool boundaries", (t) => {
   const root = mkdtempSync(join(tmpdir(), "design-role-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -33,8 +91,8 @@ test("host plans expose project-first design and review roles with host-specific
     const instructions = outputs[0].content;
     assert.match(instructions, /处理当前仓库的.*UI 设计与出稿.*先读取/);
     assert.match(instructions, /项目指定的角色优先/);
-    assert.match(instructions, /普通独立子任务/);
-    assert.match(instructions, /已启用且命中的规则需要独立设计或审查，且项目未指定该职责的角色时/);
+    assert.match(instructions, /已启用且命中的规则/);
+    assert.match(instructions, /需要分派且项目未指定该职责的角色时/);
     const entries = outputs.filter(({ kind, marker }) => kind === "instructions" || marker === engineeringSkillMarker);
     for (const entry of entries) {
       assert.match(entry.content, /向每个 UI 设计执行者（包括项目指定的角色）传入以下内置技能绝对路径/);
@@ -50,6 +108,7 @@ test("host plans expose project-first design and review roles with host-specific
     }
 
     assert.equal(roles.length, 1, host);
+    assert.match(instructions, /调用宿主登记的相应命名角色/);
     const [designer] = roles;
     const reviewer = outputs.find(({ path }) => basename(path).startsWith("code-reviewer."));
     assert.equal(designer.kind, "managed");
@@ -76,6 +135,8 @@ test("host plans expose project-first design and review roles with host-specific
       assert.match(designer.content, /Read.*直接读取共享包内置入口/);
       const tools = new Set(frontmatter.match(/^tools: (.+)$/m)[1].split(", "));
       assert.deepEqual(tools, new Set(["Read", "Glob", "Grep", "Write", "Edit", "WebFetch", "WebSearch"]));
+      const reviewerTools = new Set(reviewer.content.match(/^tools: (.+)$/m)[1].split(", "));
+      assert.deepEqual(reviewerTools, new Set(["Read", "Glob", "Grep", "Bash"]));
     } else if (host === "cursor") {
       assert.match(frontmatter, /^name: ui-designer$/m);
       assert.match(frontmatter, /^model: inherit$/m);
